@@ -1,0 +1,280 @@
+<!--
+Homefinders Site Viewing Scheduling Form
+Save this file as: homefinders_form.html
+Place your logo image in the same folder and name it: logo.png
+
+Features:
+- Brand-colors follow the provided logo (#102D4F deep navy)
+- Logo sits at the top center
+- Fields: Full Name, Email, Phone, Property dropdown, Date picker, Time slot choices, Notes
+- Submissions are saved to browser localStorage so you (the agent) can access answers locally
+- Admin view: click "Admin" in header, enter passcode (default: 1234) to view all submissions and export CSV
+- Optional: add WEBHOOK_URL in the admin settings (in the Admin panel) to forward JSON to your server/webhook
+
+Security note: This is a static single-file form. localStorage is client-side only. For production usage with a central shared store and reliable email notifications,
+connect the form to a server endpoint or use a webhook (the Admin panel allows adding a webhook URL).
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Homefinders — Schedule a Site Viewing</title>
+  <style>
+    :root{
+      --navy: #102D4F; /* brand deep navy extracted from logo */
+      --accent: #102D4F;
+      --muted: #f6f6f6;
+      --round: 10px;
+      --max-width: 780px;
+    }
+    body{font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, 'Helvetica Neue', Arial; background: #ffffff; color:#111; padding:24px; display:flex; justify-content:center}
+    .card{max-width:var(--max-width); width:100%; border-radius:12px; box-shadow:0 6px 24px rgba(16,45,79,0.06); padding:28px; border:1px solid #f0f3f6}
+    header{display:flex; align-items:center; justify-content:space-between; gap:16px}
+    .logo{display:flex; align-items:center; gap:12px}
+    .logo img{height:56px; object-fit:contain}
+    h1{font-size:20px; margin:0; color:var(--navy)}
+    p.lead{margin:6px 0 0; color:#4b5563}
+
+    form{margin-top:18px; display:grid; gap:12px}
+    label{font-size:13px; color:#233; display:block; margin-bottom:6px}
+    input[type=text], input[type=email], input[type=tel], select, textarea, input[type=date]{width:100%; padding:10px 12px; border-radius:8px; border:1px solid #d7dbe0; font-size:14px}
+    .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+    .times{display:flex; gap:8px; flex-wrap:wrap}
+    .times label{background:#fff; border:1px solid #d7dbe0; padding:8px 12px; border-radius:8px; cursor:pointer}
+    .times input{margin-right:8px}
+    .actions{display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:8px}
+    button{background:var(--accent); color:white; border:none; padding:10px 14px; border-radius:10px; cursor:pointer}
+    button.secondary{background:#eef3f7; color:var(--navy)}
+    small.note{color:#6b7280}
+
+    .admin-link{background:transparent; border:none; color:var(--navy); cursor:pointer; font-weight:600}
+
+    /* admin modal */
+    .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,0.35)}
+    .modal.active{display:flex}
+    .modal .panel{background:white; padding:20px; border-radius:12px; max-width:900px; width:92%; max-height:90%; overflow:auto}
+    table{width:100%; border-collapse:collapse; font-size:13px}
+    th, td{border:1px solid #e6edf3; padding:8px; text-align:left}
+    th{background:#fbfdff; position:sticky; top:0}
+    .export{margin-top:12px}
+
+    @media (max-width:720px){.row{grid-template-columns:1fr} .logo img{height:48px}}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <header>
+      <div class="logo">
+        <img src="logo.png" alt="Homefinders Logo" id="brandLogo" onerror="this.style.display='none'">
+        <div>
+          <h1>Homefinders — Book a Site Viewing</h1>
+          <p class="lead">I’m Miss Jhammella, Accredited Marketing Associate. Pick a schedule that works for you.</p>
+        </div>
+      </div>
+      <div>
+        <button class="admin-link" id="openAdmin">Admin</button>
+      </div>
+    </header>
+
+    <form id="viewingForm">
+      <div class="row">
+        <div>
+          <label for="fullname">Full name</label>
+          <input id="fullname" name="fullname" type="text" required placeholder="e.g. Maria Clara">
+        </div>
+        <div>
+          <label for="phone">Phone number</label>
+          <input id="phone" name="phone" type="tel" required placeholder="09xx-xxx-xxxx">
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" required placeholder="you@example.com">
+        </div>
+        <div>
+          <label for="property">Preferred property / unit</label>
+          <select id="property" name="property" required>
+            <option value="Urban Deca Homes Ortigas">Urban Deca Homes Ortigas</option>
+            <option value="Other">Other (specify in notes)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="date">Preferred date</label>
+          <input id="date" name="date" type="date" required min="2025-01-01">
+        </div>
+        <div>
+          <label>Preferred time slot</label>
+          <div class="times" id="timeSlots">
+            <label><input type="radio" name="timeslot" value="9:00-11:59 AM" required> 9:00 AM – 11:59 AM</label>
+            <label><input type="radio" name="timeslot" value="1:00-3:59 PM" required> 1:00 PM – 3:59 PM</label>
+            <label><input type="radio" name="timeslot" value="4:00-6:59 PM" required> 4:00 PM – 6:59 PM</label>
+            <label><input type="radio" name="timeslot" value="Evening (by request)"> Evening (by request)</label>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label for="notes">Additional notes / questions (optional)</label>
+        <textarea id="notes" name="notes" rows="3" placeholder="e.g. I prefer a unit near the elevator"></textarea>
+      </div>
+
+      <div class="actions">
+        <small class="note">You will receive a confirmation (via email) after we review the request.</small>
+        <div>
+          <button type="submit">Request Viewing</button>
+          <button type="button" class="secondary" id="downloadCSV">Export CSV</button>
+        </div>
+      </div>
+    </form>
+
+    <div style="margin-top:14px; font-size:12px; color:#5b6b78">
+      <strong>Notes for setup:</strong> This is a static form that stores submissions in your browser. To share submissions across devices, add a webhook URL in Admin to forward entries to your server or a third-party endpoint.
+    </div>
+  </div>
+
+  <!-- Admin modal -->
+  <div class="modal" id="adminModal">
+    <div class="panel">
+      <h3>Admin — View Submissions</h3>
+      <div id="adminLogin">
+        <p>Enter admin passcode to continue.</p>
+        <input id="adminPass" type="password" placeholder="passcode">
+        <button id="adminEnter">Enter</button>
+      </div>
+
+      <div id="adminPanel" style="display:none">
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px">
+          <button id="closeAdmin" class="secondary">Close</button>
+          <button id="clearAll" class="secondary">Clear all submissions</button>
+          <input id="webhookUrl" type="text" placeholder="Optional webhook URL to forward submissions (https://...)" style="flex:1; padding:8px; border-radius:8px; border:1px solid #d7dbe0">
+          <button id="saveWebhook">Save</button>
+        </div>
+
+        <div id="submissionsContainer">
+          <table id="subTable">
+            <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Phone</th><th>Property</th><th>Date</th><th>Time</th><th>Notes</th><th>Submitted At</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="export">
+          <button id="exportCsv">Download CSV</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // -- config --
+    const BRAND_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--navy').trim();
+    const ADMIN_PASSCODE = '1234'; // change this value in the file before deployment
+    const STORAGE_KEY = 'homefinders_submissions_v1';
+
+    // helpers
+    function readSubmissions(){
+      try{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e){ return []; }
+    }
+    function saveSubmissions(arr){ localStorage.setItem(STORAGE_KEY, JSON.stringify(arr)); }
+
+    // submit handler
+    const form = document.getElementById('viewingForm');
+    form.addEventListener('submit', e=>{
+      e.preventDefault();
+      const data = {
+        fullname: form.fullname.value.trim(),
+        email: form.email.value.trim(),
+        phone: form.phone.value.trim(),
+        property: form.property.value,
+        date: form.date.value,
+        timeslot: form.timeslot.value || document.querySelector('input[name=timeslot]:checked')?.value,
+        notes: form.notes.value.trim(),
+        submittedAt: new Date().toISOString()
+      };
+      const arr = readSubmissions();
+      arr.push(data);
+      saveSubmissions(arr);
+
+      // if webhook set, try sending
+      const webhook = localStorage.getItem('homefinders_webhook')||'';
+      if(webhook){
+        fetch(webhook, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data)}).catch(()=>console.warn('Webhook failed'));
+      }
+
+      // show a friendly message and reset some fields
+      alert('Thanks ' + data.fullname + '! Your viewing request has been recorded. We will contact you to confirm specifics.');
+      form.reset();
+    });
+
+    // Admin modal
+    const modal = document.getElementById('adminModal');
+    document.getElementById('openAdmin').addEventListener('click', ()=> modal.classList.add('active'));
+    document.getElementById('closeAdmin').addEventListener('click', ()=> modal.classList.remove('active'));
+
+    document.getElementById('adminEnter').addEventListener('click', ()=>{
+      const pass = document.getElementById('adminPass').value;
+      if(pass === ADMIN_PASSCODE){
+        document.getElementById('adminLogin').style.display='none';
+        document.getElementById('adminPanel').style.display='block';
+        renderSubmissions();
+        document.getElementById('webhookUrl').value = localStorage.getItem('homefinders_webhook')||'';
+      } else alert('Incorrect passcode');
+    });
+
+    function renderSubmissions(){
+      const tbody = document.querySelector('#subTable tbody'); tbody.innerHTML='';
+      const arr = readSubmissions();
+      arr.forEach((s,i)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${i+1}</td><td>${escapeHtml(s.fullname)}</td><td>${escapeHtml(s.email)}</td><td>${escapeHtml(s.phone)}</td><td>${escapeHtml(s.property)}</td><td>${escapeHtml(s.date)}</td><td>${escapeHtml(s.timeslot)}</td><td>${escapeHtml(s.notes)}</td><td>${new Date(s.submittedAt).toLocaleString()}</td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById('exportCsv').addEventListener('click', ()=>{
+      const arr = readSubmissions();
+      if(!arr.length){ alert('No submissions to export'); return; }
+      const csv = toCSV(arr);
+      download('homefinders_submissions.csv', csv);
+    });
+
+    document.getElementById('downloadCSV').addEventListener('click', ()=>{
+      const arr = readSubmissions();
+      if(!arr.length){ alert('No submissions yet'); return; }
+      download('homefinders_submissions.csv', toCSV(arr));
+    });
+
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      if(confirm('Clear all submissions? This cannot be undone.')){ localStorage.removeItem(STORAGE_KEY); renderSubmissions(); }
+    });
+
+    document.getElementById('saveWebhook').addEventListener('click', ()=>{
+      const val = document.getElementById('webhookUrl').value.trim();
+      if(val){ localStorage.setItem('homefinders_webhook', val); alert('Webhook saved'); }
+      else{ localStorage.removeItem('homefinders_webhook'); alert('Webhook removed'); }
+    });
+
+    // utilities
+    function toCSV(arr){
+      const keys = ['fullname','email','phone','property','date','timeslot','notes','submittedAt'];
+      const rows = [keys.join(',')].concat(arr.map(r=>keys.map(k=>`"${(r[k]||'').toString().replace(/"/g,'""')}"`).join(',')));
+      return rows.join('\n');
+    }
+    function download(filename, text){
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], {type:'text/csv'}));
+      a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    }
+    function escapeHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    // Load stored logo if available (optional: user may replace src with hosted URL)
+    // If you'd like the confirmation email to be auto-sent, set up a server endpoint and save it as webhook, which will receive JSON payloads.
+  </script>
+</body>
+</html>
